@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="スタンプカード">
+<title>ごほうびスタンプカード</title>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+  margin: 0; padding: 0;
+  font-family: 'Hiragino Maru Gothic Pro', 'Yu Gothic', 'Segoe UI', sans-serif;
+  background: linear-gradient(160deg, #fff8f0 0%, #ffe4f0 60%, #f0f0ff 100%);
+  min-height: 100vh;
+}
+@keyframes fall { to { transform: translateY(110vh) rotate(720deg); opacity: 0; } }
+@keyframes popIn { 0% { transform: scale(0.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes stampPop {
+  0% { transform: scale(0) rotate(-20deg); opacity: 0; }
+  65% { transform: scale(1.35) rotate(8deg); }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+@keyframes slideUp { 0% { transform: translateY(20px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+button { cursor: pointer; font-family: inherit; }
+input { font-family: inherit; }
+.screen { display: none; }
+.screen.active { display: block; }
+.pop-in { animation: popIn 0.3s cubic-bezier(.34,1.56,.64,1); }
+</style>
+</head>
+<body>
+
+<!-- トップ画面 -->
+<div id="screen-top" class="screen active">
+  <div style="display:flex;flex-direction:column;align-items:center;padding:40px 16px 48px;min-height:100vh;">
+    <div style="text-align:center;margin-bottom:36px;">
+      <div style="font-size:48px;margin-bottom:6px;">🌟</div>
+      <h1 style="margin:0;font-size:24px;font-weight:900;letter-spacing:1px;background:linear-gradient(135deg,#ff6eb4,#ff9c45,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">ごほうびスタンプカード</h1>
+      <p style="margin:8px 0 0;font-size:13px;color:#bbb;">だれのカードをひらく？</p>
+    </div>
+    <div id="card-list" style="width:100%;max-width:400px;"></div>
+    <div style="width:100%;max-width:400px;margin-top:4px;">
+      <div id="add-card-form" style="display:none;background:white;border-radius:22px;padding:20px;box-shadow:0 4px 20px rgba(0,0,0,0.08);">
+        <div style="font-size:14px;font-weight:700;color:#aaa;margin-bottom:10px;">👤 カードの名前</div>
+        <input id="new-card-name" placeholder="例：はなこ、たろう…" maxlength="20"
+          style="width:100%;border:2.5px solid #ffb3d9;border-radius:12px;padding:10px 14px;font-size:16px;outline:none;margin-bottom:14px;" />
+        <div style="display:flex;gap:10px;">
+          <button onclick="hideAddForm()" style="flex:1;background:none;border:2px solid #eee;border-radius:12px;padding:10px;font-size:14px;color:#aaa;font-weight:700;">キャンセル</button>
+          <button onclick="createCard()" style="flex:2;background:linear-gradient(135deg,#ff6eb4,#ff9c45);border:none;border-radius:12px;padding:10px;font-size:15px;color:white;font-weight:900;">✨ つくる</button>
+        </div>
+      </div>
+      <button id="show-add-btn" onclick="showAddForm()"
+        style="width:100%;background:white;border:2.5px dashed #ffb3d9;border-radius:22px;padding:18px;font-size:15px;color:#ffb3d9;font-weight:800;margin-top:4px;">
+        ＋ 新しいカードをつくる
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- カード画面 -->
+<div id="screen-card" class="screen">
+  <div style="display:flex;flex-direction:column;align-items:center;min-height:100vh;padding-bottom:48px;">
+
+    <!-- ヘッダー -->
+    <div id="card-header" style="width:100%;max-width:400px;border-radius:0 0 28px 28px;padding:20px 20px 24px;margin-bottom:20px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <button onclick="goTop()" style="background:rgba(255,255,255,0.25);border:none;border-radius:12px;padding:8px 14px;font-size:14px;color:white;font-weight:700;">← もどる</button>
+        <button onclick="confirmDelete()" style="background:rgba(255,255,255,0.2);border:none;border-radius:12px;padding:8px 14px;font-size:13px;color:rgba(255,255,255,0.85);">🗑️ 「このカード」をさくじょ</button>
+      </div>
+      <div style="text-align:center;">
+        <div id="card-avatar" style="width:56px;height:56px;border-radius:18px;background:rgba(255,255,255,0.3);display:flex;align-items:center;justify-content:center;font-size:30px;margin:0 auto 8px;"></div>
+        <h1 id="card-title" style="margin:0 0 8px;font-size:22px;font-weight:900;color:white;letter-spacing:1px;"></h1>
+        <!-- 名前へんしゅうボタン -->
+        <button onclick="openRenameModal()" style="background:rgba(255,255,255,0.2);border:none;border-radius:10px;padding:5px 12px;font-size:12px;color:rgba(255,255,255,0.85);font-weight:700;">✏️ 名前をかえる</button>
+      </div>
+    </div>
+
+    <!-- タブ -->
+    <div style="display:flex;background:white;border-radius:16px;padding:4px;margin-bottom:20px;box-shadow:0 2px 12px rgba(0,0,0,0.07);width:calc(100% - 32px);max-width:400px;">
+      <button id="tab-stamp-btn" onclick="switchTab('stamp')"
+        style="flex:1;border:none;border-radius:12px;padding:10px 6px;font-size:13px;font-weight:800;transition:all 0.2s;">📋 スタンプカード</button>
+      <button id="tab-history-btn" onclick="switchTab('history')"
+        style="flex:1;border:none;border-radius:12px;padding:10px 6px;font-size:13px;font-weight:800;transition:all 0.2s;">🎁 ごほうびばこ</button>
+    </div>
+
+    <!-- スタンプカードタブ -->
+    <div id="tab-stamp" style="width:calc(100% - 32px);max-width:400px;">
+      <div style="background:white;border-radius:28px;padding:22px 18px;margin-bottom:16px;" id="stamp-card-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-size:13px;font-weight:700;color:#ccc;">スタンプ</span>
+          <span id="stamp-count" style="font-size:20px;font-weight:900;"></span>
+        </div>
+        <div style="height:12px;background:#f5f5f5;border-radius:99px;overflow:hidden;margin-bottom:20px;">
+          <div id="progress-bar" style="height:100%;border-radius:99px;transition:width 0.5s cubic-bezier(.34,1.56,.64,1);"></div>
+        </div>
+        <div id="stamp-grid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px;"></div>
+        <p id="stamp-hint" style="margin:14px 0 0;font-size:11px;color:#ccc;text-align:center;display:none;">💡 スタンプをタップしてメモや日にちをかえられるよ</p>
+        <div id="memo-list" style="margin-top:12px;border-top:1.5px solid #f5f5f5;padding-top:12px;display:none;"></div>
+      </div>
+
+      <!-- ごほうび設定 -->
+      <div style="background:white;border-radius:20px;padding:14px 16px;border:2.5px solid #ede9fe;margin-bottom:20px;box-shadow:0 4px 16px rgba(167,139,250,0.07);">
+        <div style="font-size:12px;font-weight:700;color:#a78bfa;margin-bottom:6px;">🎁 つぎのごほうび</div>
+        <div id="reward-display" style="display:flex;align-items:center;justify-content:space-between;">
+          <span id="reward-text" style="font-size:16px;font-weight:800;color:#333;"></span>
+          <button onclick="editReward()" style="background:none;border:1.5px solid #ddd;border-radius:8px;padding:4px 10px;font-size:12px;color:#aaa;">✏️ へんしゅう</button>
+        </div>
+        <div id="reward-edit" style="display:none;gap:8px;">
+          <input id="reward-input" style="flex:1;border:2px solid #a78bfa;border-radius:10px;padding:8px 12px;font-size:14px;outline:none;width:100%;margin-bottom:8px;" />
+          <div style="display:flex;gap:8px;">
+            <button onclick="cancelReward()" style="flex:1;background:none;border:2px solid #eee;border-radius:10px;padding:8px;font-size:13px;color:#aaa;font-weight:700;">キャンセル</button>
+            <button onclick="saveReward()" style="flex:2;background:#a78bfa;color:white;border:none;border-radius:10px;padding:8px 14px;font-weight:700;font-size:14px;">保ぞん</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;">
+        <button id="remove-btn" onclick="removeStamp()"
+          style="flex:1;background:white;border:2.5px solid #ffb3d9;border-radius:50px;color:#ff6eb4;font-size:15px;font-weight:800;padding:16px 0;box-shadow:0 4px 14px rgba(255,110,180,0.13);">
+          ↩ もどす
+        </button>
+        <button id="add-btn" onclick="addStamp()"
+          style="flex:2;border:none;border-radius:50px;color:white;font-size:17px;font-weight:900;padding:16px 0;">
+          ⭐ スタンプをおす！
+        </button>
+      </div>
+    </div>
+
+    <!-- ごほうびばこタブ -->
+    <div id="tab-history" style="width:calc(100% - 32px);max-width:400px;display:none;">
+      <div id="history-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- モーダル：メモ・日にちへんしゅう -->
+<div id="modal-memo" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.43);z-index:400;align-items:center;justify-content:center;padding:24px;">
+  <div style="background:white;border-radius:24px;padding:28px 24px;max-width:340px;width:100%;" class="pop-in">
+    <div id="memo-stamp-icon" style="text-align:center;font-size:36px;margin-bottom:6px;"></div>
+    <h3 id="memo-stamp-title" style="margin:0 0 4px;text-align:center;font-size:17px;font-weight:900;color:#333;"></h3>
+
+    <!-- 日にちへんしゅう -->
+    <div style="font-size:13px;font-weight:700;color:#aaa;margin-bottom:6px;margin-top:12px;">📅 日にち</div>
+    <input id="date-input" type="date"
+      style="width:100%;border:2.5px solid #ffb3d9;border-radius:12px;padding:10px 14px;font-size:14px;outline:none;margin-bottom:14px;" />
+
+    <!-- メモへんしゅう -->
+    <div style="font-size:13px;font-weight:700;color:#aaa;margin-bottom:6px;">📝 何のお手つだいをしたの？</div>
+    <input id="memo-input" placeholder="れい：おさらあらい、そうじ…（空らんでもOK）"
+      style="width:100%;border:2.5px solid #ffb3d9;border-radius:12px;padding:10px 14px;font-size:14px;outline:none;margin-bottom:16px;" />
+    <div style="display:flex;gap:10px;">
+      <button onclick="closeMemoModal()" style="flex:1;background:none;border:2px solid #eee;border-radius:12px;padding:10px;font-size:14px;color:#aaa;font-weight:700;">とじる</button>
+      <button onclick="saveMemo()" style="flex:2;background:linear-gradient(135deg,#ff6eb4,#ff9c45);border:none;border-radius:12px;padding:10px;font-size:15px;color:white;font-weight:900;">💾 保ぞんする</button>
+    </div>
+  </div>
+</div>
+
+<!-- モーダル：ゴール -->
+<div id="modal-goal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:350;align-items:center;justify-content:center;padding:24px;">
+  <div style="background:white;border-radius:32px;padding:36px 24px;max-width:340px;width:100%;text-align:center;" class="pop-in">
+    <div style="font-size:56px;margin-bottom:10px;animation:bounce 1s infinite;">🎉</div>
+    <h2 id="goal-title" style="margin:0 0 6px;font-size:24px;font-weight:900;"></h2>
+    <p style="color:#aaa;font-size:13px;margin:0 0 20px;">スタンプが5こぜんぶたまったよ！すごい！</p>
+    <div style="background:linear-gradient(135deg,#fff9e6,#ffe4f0);border-radius:16px;padding:16px;margin-bottom:8px;border:2px solid #ffd166;">
+      <div style="font-size:12px;color:#aaa;margin-bottom:4px;">🎁 ごほうび</div>
+      <div id="goal-reward" style="font-size:20px;font-weight:900;color:#333;"></div>
+    </div>
+    <p style="font-size:13px;color:#aaa;margin:0 0 24px;">🎁 ごほうびばこに入ったよ！</p>
+    <button id="goal-close-btn" onclick="closeGoalModal()" style="width:100%;border:none;border-radius:14px;padding:14px;font-size:16px;color:white;font-weight:900;">とじる 🌟</button>
+  </div>
+</div>
+
+<!-- モーダル：さくじょかくにん -->
+<div id="modal-delete" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:500;align-items:center;justify-content:center;padding:24px;">
+  <div style="background:white;border-radius:24px;padding:28px 24px;max-width:320px;width:100%;text-align:center;" class="pop-in">
+    <div style="font-size:40px;margin-bottom:10px;">🗑️</div>
+    <h3 id="delete-title" style="margin:0 0 8px;font-size:18px;font-weight:900;color:#333;"></h3>
+    <p style="font-size:13px;color:#aaa;margin:0 0 24px;line-height:1.6;">スタンプとごほうびのきろくが<br>すべて消えます。もとに戻せません。</p>
+    <div style="display:flex;gap:10px;">
+      <button onclick="closeDeleteModal()" style="flex:1;background:none;border:2px solid #eee;border-radius:12px;padding:12px;font-size:14px;color:#aaa;font-weight:700;">キャンセル</button>
+      <button onclick="deleteCard()" style="flex:1;background:#ff4d4d;border:none;border-radius:12px;padding:12px;font-size:14px;color:white;font-weight:900;">さくじょする</button>
+    </div>
+  </div>
+</div>
+
+<!-- モーダル：名前へんしゅう -->
+<div id="modal-rename" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.43);z-index:400;align-items:center;justify-content:center;padding:24px;">
+  <div style="background:white;border-radius:24px;padding:28px 24px;max-width:340px;width:100%;" class="pop-in">
+    <div style="text-align:center;font-size:32px;margin-bottom:8px;">✏️</div>
+    <h3 style="margin:0 0 16px;text-align:center;font-size:17px;font-weight:900;color:#333;">名前をかえる</h3>
+    <input id="rename-input" maxlength="20" placeholder="新しい名前を入れてね"
+      style="width:100%;border:2.5px solid #ffb3d9;border-radius:12px;padding:10px 14px;font-size:16px;outline:none;margin-bottom:16px;" />
+    <div style="display:flex;gap:10px;">
+      <button onclick="closeRenameModal()" style="flex:1;background:none;border:2px solid #eee;border-radius:12px;padding:10px;font-size:14px;color:#aaa;font-weight:700;">キャンセル</button>
+      <button onclick="saveRename()" style="flex:2;background:linear-gradient(135deg,#ff6eb4,#ff9c45);border:none;border-radius:12px;padding:10px;font-size:15px;color:white;font-weight:900;">💾 保ぞんする</button>
+    </div>
+  </div>
+</div>
+
+<!-- 紙ふぶき -->
+<div id="confetti" style="display:none;position:fixed;inset:0;pointer-events:none;z-index:200;overflow:hidden;"></div>
+
+<script>
+const GOAL = 5;
+const STAMP_ICONS = ["⭐","🌟","✨","💫","🌈","🎀","🦋","🌸","🍭","🎈"];
+const CARD_COLORS = [
+  ["#ff6eb4","#ff9c45"],
+  ["#a78bfa","#60a5fa"],
+  ["#34d399","#60a5fa"],
+  ["#f472b6","#fb7185"],
+  ["#fbbf24","#f472b6"],
+  ["#60a5fa","#34d399"],
+];
+
+let currentCardId = null;
+let editingMemoIndex = null;
+let currentTab = 'stamp';
+
+// ストレージ
+function loadAll() {
+  try { return JSON.parse(localStorage.getItem("stampapp_v5") || '{"cards":[]}'); }
+  catch { return {cards:[]}; }
+}
+function saveAll(data) { localStorage.setItem("stampapp_v5", JSON.stringify(data)); }
+function loadCard(id) { return loadAll().cards.find(c => c.id === id) || null; }
+function saveCard(card) {
+  const all = loadAll();
+  all.cards = all.cards.map(c => c.id === card.id ? card : c);
+  saveAll(all);
+}
+
+// 日にちフォーマット
+function formatDate(iso) {
+  const d = new Date(iso);
+  return `${d.getMonth()+1}/${d.getDate()}`;
+}
+function formatDateFull(iso) {
+  const d = new Date(iso);
+  return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`;
+}
+function isoToDateInput(iso) {
+  // date inputのvalue用 YYYY-MM-DD
+  const d = new Date(iso);
+  const y = d.getFullYear();
+  const m = String(d.getMonth()+1).padStart(2,'0');
+  const day = String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+function dateInputToIso(val) {
+  // YYYY-MM-DD → ISO (正午にセット)
+  return new Date(val + 'T12:00:00').toISOString();
+}
+
+// ========== トップ画面 ==========
+function renderTop() {
+  const all = loadAll();
+  const list = document.getElementById('card-list');
+  list.innerHTML = '';
+  all.cards.forEach((card, idx) => {
+    const [c1, c2] = CARD_COLORS[card.colorIndex % CARD_COLORS.length];
+    const unused = card.history.filter(h => !h.usedAt).length;
+    const btn = document.createElement('button');
+    btn.style.cssText = `width:100%;border:none;border-radius:22px;padding:0;margin-bottom:14px;overflow:hidden;box-shadow:0 8px 28px ${c1}33;background:white;animation:slideUp 0.3s ease both;animation-delay:${idx*0.07}s;`;
+    btn.innerHTML = `
+      <div style="background:linear-gradient(135deg,${c1},${c2});padding:18px 20px;display:flex;align-items:center;gap:14px;">
+        <div style="width:48px;height:48px;border-radius:16px;background:rgba(255,255,255,0.3);display:flex;align-items:center;justify-content:center;font-size:26px;">${card.name[0]}</div>
+        <div style="flex:1;text-align:left;">
+          <div style="font-size:20px;font-weight:900;color:white;">${card.name}</div>
+          <div style="font-size:12px;color:rgba(255,255,255,0.8);margin-top:2px;">スタンプ ${card.stamps.length} / ${GOAL} こ${unused > 0 ? `　🎁 ${unused}こ` : ''}</div>
+        </div>
+        <div style="font-size:20px;color:rgba(255,255,255,0.7);">›</div>
+      </div>`;
+    btn.onclick = () => openCard(card.id);
+    list.appendChild(btn);
+  });
+}
+
+function showAddForm() {
+  document.getElementById('add-card-form').style.display = 'block';
+  document.getElementById('show-add-btn').style.display = 'none';
+  setTimeout(() => document.getElementById('new-card-name').focus(), 100);
+}
+function hideAddForm() {
+  document.getElementById('add-card-form').style.display = 'none';
+  document.getElementById('show-add-btn').style.display = 'block';
+  document.getElementById('new-card-name').value = '';
+}
+function createCard() {
+  const name = document.getElementById('new-card-name').value.trim();
+  if (!name) return;
+  const all = loadAll();
+  const card = {
+    id: `${Date.now()}_${Math.random()}`,
+    name,
+    colorIndex: all.cards.length % CARD_COLORS.length,
+    stamps: [], reward: 'スタンプ5こでシール1まいゲット！', history: []
+  };
+  all.cards.push(card);
+  saveAll(all);
+  hideAddForm();
+  renderTop();
+}
+document.getElementById('new-card-name').addEventListener('keydown', e => { if(e.key==='Enter') createCard(); });
+
+// ========== カード画面 ==========
+function openCard(id) {
+  currentCardId = id;
+  currentTab = 'stamp';
+  showScreen('card');
+  renderCard();
+}
+function goTop() {
+  currentCardId = null;
+  showScreen('top');
+  renderTop();
+}
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(`screen-${name}`).classList.add('active');
+}
+
+function renderCard() {
+  const card = loadCard(currentCardId);
+  if (!card) { goTop(); return; }
+  const [c1, c2] = CARD_COLORS[card.colorIndex % CARD_COLORS.length];
+
+  document.getElementById('card-header').style.background = `linear-gradient(135deg,${c1},${c2})`;
+  document.getElementById('card-header').style.boxShadow = `0 8px 28px ${c1}44`;
+  document.getElementById('card-avatar').textContent = card.name[0];
+  document.getElementById('card-title').textContent = `${card.name}のカード`;
+
+  updateTabButtons(c1, c2);
+
+  const count = card.stamps.length;
+  document.getElementById('stamp-count').textContent = `${count} / ${GOAL} こ`;
+  document.getElementById('stamp-count').style.color = c1;
+
+  const bar = document.getElementById('progress-bar');
+  bar.style.background = `linear-gradient(90deg,${c1},${c2})`;
+  bar.style.boxShadow = `0 2px 8px ${c1}44`;
+  bar.style.width = `${(count/GOAL)*100}%`;
+
+  const box = document.getElementById('stamp-card-box');
+  box.style.boxShadow = `0 8px 40px ${c1}22`;
+  box.style.border = `3px solid ${c1}33`;
+
+  // スタンプグリッド
+  const grid = document.getElementById('stamp-grid');
+  grid.innerHTML = '';
+  for (let i = 0; i < GOAL; i++) {
+    const stamp = card.stamps[i];
+    const cell = document.createElement('div');
+    cell.style.cssText = `aspect-ratio:1;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;transition:transform 0.15s;`;
+    if (stamp) {
+      cell.style.background = 'linear-gradient(135deg,#fff9e6,#ffe4f0)';
+      cell.style.border = `2.5px solid ${c1}88`;
+      cell.style.boxShadow = `0 2px 10px ${c1}33`;
+      cell.style.cursor = 'pointer';
+      cell.innerHTML = `
+        <span style="font-size:26px;line-height:1.1;">${STAMP_ICONS[i%STAMP_ICONS.length]}</span>
+        <span style="font-size:9px;color:${c1};font-weight:700;">${formatDate(stamp.date)}</span>
+        ${stamp.memo ? '<span style="position:absolute;top:4px;right:5px;font-size:8px;">📝</span>' : ''}`;
+      cell.onclick = () => openMemoModal(i);
+    } else {
+      cell.style.background = '#f8f8f8';
+      cell.style.border = '2.5px dashed #e0e0e0';
+      cell.innerHTML = `<span style="font-size:18px;color:#ddd;">${i+1}</span>`;
+    }
+    grid.appendChild(cell);
+  }
+
+  document.getElementById('stamp-hint').style.display = count > 0 ? 'block' : 'none';
+
+  // メモリスト
+  const memoList = document.getElementById('memo-list');
+  const hasAnyMemo = card.stamps.some(s => s.memo);
+  if (hasAnyMemo) {
+    memoList.style.display = 'block';
+    memoList.innerHTML = card.stamps.map((s, i) => s.memo
+      ? `<div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:6px;">
+           <span style="font-size:14px;min-width:22px;">${STAMP_ICONS[i%STAMP_ICONS.length]}</span>
+           <span style="font-size:13px;color:#777;flex:1;">${s.memo}</span>
+           <span style="font-size:11px;color:#ccc;white-space:nowrap;">${formatDate(s.date)}</span>
+         </div>` : ''
+    ).join('');
+  } else {
+    memoList.style.display = 'none';
+  }
+
+  document.getElementById('reward-text').textContent = card.reward;
+
+  const addBtn = document.getElementById('add-btn');
+  addBtn.style.background = `linear-gradient(135deg,${c1},${c2})`;
+  addBtn.style.boxShadow = `0 6px 20px ${c1}55`;
+  addBtn.disabled = count >= GOAL;
+  addBtn.style.opacity = count >= GOAL ? '0.45' : '1';
+  document.getElementById('remove-btn').disabled = count <= 0;
+  document.getElementById('remove-btn').style.opacity = count <= 0 ? '0.3' : '1';
+
+  renderHistory();
+  const unused = card.history.filter(h => !h.usedAt).length;
+  document.getElementById('tab-history-btn').textContent = `🎁 ごほうびばこ${unused > 0 ? ` (${unused})` : ''}`;
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  const card = loadCard(currentCardId);
+  const [c1, c2] = CARD_COLORS[card.colorIndex % CARD_COLORS.length];
+  document.getElementById('tab-stamp').style.display = tab === 'stamp' ? 'block' : 'none';
+  document.getElementById('tab-history').style.display = tab === 'history' ? 'block' : 'none';
+  updateTabButtons(c1, c2);
+}
+function updateTabButtons(c1, c2) {
+  const stampBtn = document.getElementById('tab-stamp-btn');
+  const histBtn = document.getElementById('tab-history-btn');
+  if (currentTab === 'stamp') {
+    stampBtn.style.cssText += `background:linear-gradient(135deg,${c1},${c2});color:white;box-shadow:0 4px 12px ${c1}44;`;
+    histBtn.style.cssText += `background:transparent;color:#aaa;box-shadow:none;`;
+  } else {
+    histBtn.style.cssText += `background:linear-gradient(135deg,${c1},${c2});color:white;box-shadow:0 4px 12px ${c1}44;`;
+    stampBtn.style.cssText += `background:transparent;color:#aaa;box-shadow:none;`;
+  }
+}
+
+function addStamp() {
+  const card = loadCard(currentCardId);
+  if (!card || card.stamps.length >= GOAL) return;
+  card.stamps.push({ date: new Date().toISOString(), memo: '' });
+  if (card.stamps.length >= GOAL) {
+    const histItem = {
+      id: Date.now(),
+      reward: card.reward,
+      stamps: [...card.stamps],
+      completedAt: new Date().toISOString(),
+      usedAt: null
+    };
+    card.history.unshift(histItem);
+    card.stamps = [];
+    saveCard(card);
+    renderCard();
+    showConfetti();
+    setTimeout(() => showGoalModal(histItem, card.colorIndex), 300);
+  } else {
+    saveCard(card);
+    renderCard();
+  }
+}
+
+function removeStamp() {
+  const card = loadCard(currentCardId);
+  if (!card || card.stamps.length <= 0) return;
+  card.stamps.pop();
+  saveCard(card);
+  renderCard();
+}
+
+// ごほうびばこ
+function renderHistory() {
+  const card = loadCard(currentCardId);
+  const list = document.getElementById('history-list');
+  if (!card || card.history.length === 0) {
+    list.innerHTML = `<div style="text-align:center;padding:48px 24px;background:white;border-radius:24px;">
+      <div style="font-size:48px;margin-bottom:12px;">🎁</div>
+      <p style="color:#bbb;font-size:15px;margin:0;line-height:1.7;">まだごほうびがありません。<br>スタンプをあつめよう！</p>
+    </div>`;
+    return;
+  }
+  const [c1, c2] = CARD_COLORS[card.colorIndex % CARD_COLORS.length];
+  let html = '';
+  const unused = card.history.filter(h => !h.usedAt);
+  const used = card.history.filter(h => h.usedAt);
+  if (unused.length > 0) {
+    html += `<div style="font-size:13px;font-weight:700;color:${c1};margin-bottom:10px;">🌟 つかえるごほうび</div>`;
+    unused.forEach(item => { html += renderHistoryItem(item, card.colorIndex); });
+  }
+  if (used.length > 0) {
+    html += `<div style="font-size:13px;font-weight:700;color:#bbb;margin:16px 0 10px;">✅ つかったごほうび</div>`;
+    used.forEach(item => { html += renderHistoryItem(item, card.colorIndex); });
+  }
+  list.innerHTML = html;
+}
+
+function renderHistoryItem(item, colorIndex) {
+  const [c1, c2] = CARD_COLORS[colorIndex % CARD_COLORS.length];
+  const used = !!item.usedAt;
+  const stampDots = item.stamps.map((s, i) =>
+    `<div title="${formatDate(s.date)}${s.memo?' '+s.memo:''}" style="width:40px;height:40px;border-radius:12px;background:${used?'#f0f0f0':'linear-gradient(135deg,#fff9e6,#ffe4f0)'};border:${used?'1.5px solid #e8e8e8':`1.5px solid #ffd166`};display:flex;flex-direction:column;align-items:center;justify-content:center;">
+      <span style="font-size:18px;line-height:1;">${STAMP_ICONS[i%STAMP_ICONS.length]}</span>
+      <span style="font-size:8px;color:${used?'#ccc':'#ffaa44'};font-weight:700;">${formatDate(s.date)}</span>
+    </div>`
+  ).join('');
+  const memoRows = item.stamps.filter(s=>s.memo).map((s, i) => {
+    const idx = item.stamps.indexOf(s);
+    return `<div style="display:flex;gap:6px;align-items:flex-start;margin-bottom:4px;">
+      <span style="font-size:12px;">${STAMP_ICONS[idx%STAMP_ICONS.length]}</span>
+      <span style="font-size:12px;color:#999;flex:1;">${s.memo}</span>
+      <span style="font-size:10px;color:#ccc;">${formatDate(s.date)}</span>
+    </div>`;
+  }).join('');
+  const action = used
+    ? `<div style="font-size:11px;color:#bbb;text-align:right;">${formatDateFull(item.usedAt)} 使用</div>`
+    : `<button onclick="useReward(${item.id})" style="width:100%;background:linear-gradient(135deg,${c1},${c2});border:none;border-radius:12px;padding:10px;font-size:14px;color:white;font-weight:800;">🎁 ごほうびを使う</button>`;
+  return `<div style="background:${used?'#fafafa':'white'};border-radius:20px;border:${used?'2px solid #eee':`2px solid ${c1}44`};padding:16px;margin-bottom:12px;opacity:${used?0.7:1};position:relative;box-shadow:${used?'none':`0 4px 16px ${c1}22`};">
+    ${used?`<div style="position:absolute;top:12px;right:12px;background:#e8e8e8;border-radius:20px;padding:2px 10px;font-size:11px;font-weight:700;color:#999;">使用ずみ ✅</div>`:''}
+    <div style="font-size:12px;color:#aaa;margin-bottom:4px;">${formatDateFull(item.completedAt)} たっせい</div>
+    <div style="font-size:17px;font-weight:800;color:${used?'#bbb':'#333'};margin-bottom:12px;">🎁 ${item.reward}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:${memoRows?10:used?4:12}px;">${stampDots}</div>
+    ${memoRows?`<div style="border-top:1px solid #f5f5f5;padding-top:8px;margin-bottom:${used?4:12}px;">${memoRows}</div>`:''}
+    ${action}
+  </div>`;
+}
+
+function useReward(itemId) {
+  const card = loadCard(currentCardId);
+  card.history = card.history.map(h => h.id == itemId ? {...h, usedAt: new Date().toISOString()} : h);
+  saveCard(card);
+  renderCard();
+}
+
+// ごほうびへんしゅう
+function editReward() {
+  const card = loadCard(currentCardId);
+  document.getElementById('reward-input').value = card.reward;
+  document.getElementById('reward-display').style.display = 'none';
+  document.getElementById('reward-edit').style.display = 'block';
+  setTimeout(() => document.getElementById('reward-input').focus(), 100);
+}
+function cancelReward() {
+  document.getElementById('reward-display').style.display = 'flex';
+  document.getElementById('reward-edit').style.display = 'none';
+}
+function saveReward() {
+  const card = loadCard(currentCardId);
+  const val = document.getElementById('reward-input').value.trim();
+  if (val) card.reward = val;
+  saveCard(card);
+  document.getElementById('reward-display').style.display = 'flex';
+  document.getElementById('reward-edit').style.display = 'none';
+  renderCard();
+}
+document.getElementById('reward-input').addEventListener('keydown', e => { if(e.key==='Enter') saveReward(); });
+
+// メモ＆日にちモーダル
+function openMemoModal(index) {
+  const card = loadCard(currentCardId);
+  const stamp = card.stamps[index];
+  editingMemoIndex = index;
+  document.getElementById('memo-stamp-icon').textContent = STAMP_ICONS[index % STAMP_ICONS.length];
+  document.getElementById('memo-stamp-title').textContent = `${index+1}こめのスタンプ`;
+  document.getElementById('date-input').value = isoToDateInput(stamp.date);
+  document.getElementById('memo-input').value = stamp.memo || '';
+  document.getElementById('modal-memo').style.display = 'flex';
+  setTimeout(() => document.getElementById('memo-input').focus(), 100);
+}
+function closeMemoModal() {
+  document.getElementById('modal-memo').style.display = 'none';
+  editingMemoIndex = null;
+}
+function saveMemo() {
+  const card = loadCard(currentCardId);
+  const dateVal = document.getElementById('date-input').value;
+  if (dateVal) {
+    card.stamps[editingMemoIndex].date = dateInputToIso(dateVal);
+  }
+  card.stamps[editingMemoIndex].memo = document.getElementById('memo-input').value.trim();
+  saveCard(card);
+  closeMemoModal();
+  renderCard();
+}
+document.getElementById('memo-input').addEventListener('keydown', e => { if(e.key==='Enter') saveMemo(); });
+
+// ゴールモーダル
+function showGoalModal(histItem, colorIndex) {
+  const [c1, c2] = CARD_COLORS[colorIndex % CARD_COLORS.length];
+  const title = document.getElementById('goal-title');
+  title.style.background = `linear-gradient(135deg,${c1},${c2})`;
+  title.style.webkitBackgroundClip = 'text';
+  title.style.webkitTextFillColor = 'transparent';
+  title.textContent = 'ゴール！おめでとう！';
+  document.getElementById('goal-reward').textContent = histItem.reward;
+  document.getElementById('goal-close-btn').style.background = `linear-gradient(135deg,${c1},${c2})`;
+  document.getElementById('modal-goal').style.display = 'flex';
+}
+function closeGoalModal() {
+  document.getElementById('modal-goal').style.display = 'none';
+}
+
+// 名前へんしゅうモーダル
+function openRenameModal() {
+  const card = loadCard(currentCardId);
+  document.getElementById('rename-input').value = card.name;
+  document.getElementById('modal-rename').style.display = 'flex';
+  setTimeout(() => document.getElementById('rename-input').focus(), 100);
+}
+function closeRenameModal() {
+  document.getElementById('modal-rename').style.display = 'none';
+}
+function saveRename() {
+  const card = loadCard(currentCardId);
+  const newName = document.getElementById('rename-input').value.trim();
+  if (!newName) return;
+  card.name = newName;
+  saveCard(card);
+  closeRenameModal();
+  renderCard();
+}
+document.getElementById('rename-input').addEventListener('keydown', e => { if(e.key==='Enter') saveRename(); });
+
+// さくじょ
+function confirmDelete() {
+  const card = loadCard(currentCardId);
+  document.getElementById('delete-title').textContent = `「${card.name}」をさくじょしますか？`;
+  document.getElementById('modal-delete').style.display = 'flex';
+}
+function closeDeleteModal() {
+  document.getElementById('modal-delete').style.display = 'none';
+}
+function deleteCard() {
+  const all = loadAll();
+  all.cards = all.cards.filter(c => c.id !== currentCardId);
+  saveAll(all);
+  closeDeleteModal();
+  goTop();
+}
+
+// 紙ふぶき
+function showConfetti() {
+  const el = document.getElementById('confetti');
+  el.style.display = 'block';
+  el.innerHTML = '';
+  const icons = ['🎉','⭐','🌟','🎊','💖','🌈','🍀'];
+  for (let i = 0; i < 36; i++) {
+    const d = document.createElement('div');
+    d.style.cssText = `position:absolute;left:${Math.random()*100}%;top:-20px;font-size:${14+Math.random()*22}px;animation:fall ${1.5+Math.random()*2}s ease-in forwards;animation-delay:${Math.random()*0.8}s;`;
+    d.textContent = icons[Math.floor(Math.random()*icons.length)];
+    el.appendChild(d);
+  }
+  setTimeout(() => { el.style.display = 'none'; el.innerHTML = ''; }, 4000);
+}
+
+// 初期化
+renderTop();
+</script>
+</body>
+</html>
